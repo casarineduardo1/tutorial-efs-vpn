@@ -33,9 +33,40 @@ Configurar um ambiente híbrido onde:
 
 ## 🏗️ Arquitetura Final
 
-┌──────────────────────────────────────────────────────────────┐ │ AWS VPC │ │ │ │ ┌──────────────┐ ┌──────────────┐ │ │ │ EC2 (VM1) │◄────────┤ Amazon EFS │ │ │ │ │ NFS │ efs-share │ │ │ │ 172.31.x.x │ │ 172.31.y.y │ │ │ └──────────────┘ └──────┬───────┘ │ │ │ │ │ ┌────────┴────────┐ │ │ │ Client VPN │ │ │ │ Endpoint │ │ │ │ 10.200.0.0/22 │ │ │ └────────┬────────┘ │ │ │ │ │ ┌────────────┴────────────┐ │ │ │ Security Group │ │ │ │ "default" │ │ │ │ (all traffic interno) │ │ │ └─────────────────────────┘ │ └──────────────────────────────────┼────────────────────────────┘ │ VPN sobre Internet (TLS) │ ┌─────────────────────────┼─────────────────────────┐ │ │ │ ┌─────▼──────┐ ┌────────▼────────┐ ┌────────▼────────┐ │ 🐧 Linux │ │ 🍎 macOS │ │ 🪟 Windows │ │ │ │ │ │ │ │ OpenVPN │ │ OpenVPN │ │ OpenVPN │ │ NFS mount │ │ NFS mount │ │ WSL/NFS │ └────────────┘ └─────────────────┘ └─────────────────┘
-
-Code
+```
+┌──────────────────────────────────────────────────────────────┐
+│                        AWS VPC                               │
+│                                                              │
+│ ┌──────────────┐    NFS    ┌──────────────┐                │
+│ │  EC2 (VM1)   │◄────────► │ Amazon EFS   │                │
+│ │              │           │  efs-share   │                │
+│ │ 172.31.x.x   │           │ 172.31.y.y   │                │
+│ └──────────────┘           └──────┬───────┘                │
+│                                   │                        │
+│           ┌───────────────────────┴────────────────────┐   │
+│           │            Client VPN                     │   │
+│           │             Endpoint                      │   │
+│           │           10.200.0.0/22                   │   │
+│           └───────────────────┬────────────────────────┘   │
+│                               │                            │
+│     ┌─────────────────────────┴──────────────────────┐     │
+│     │            Security Group                      │     │
+│     │               "default"                        │     │
+│     │        (all traffic interno)                   │     │
+│     └────────────────────────────────────────────────┘     │
+└──────────────────────────────────┼────────────────────────────┘
+                                   |
+                                   │ VPN sobre Internet (TLS)
+                                   |
+┌─────────────────────────┼─────────────────────────┐
+│                         │                         │
+┌─────▼──────┐    ┌────────▼────────┐    ┌────────▼────────┐
+│ 🐧 Linux   │    │    🍎 macOS     │    │  🪟 Windows    │
+│            │    │                 │    │                │
+│  OpenVPN   │    │    OpenVPN      │    │   OpenVPN      │
+│ NFS mount  │    │   NFS mount     │    │   WSL/NFS      │
+└────────────┘    └─────────────────┘    └─────────────────┘
+```
 
 ## 🔑 Como Funciona
 
@@ -69,7 +100,7 @@ Code
 
 # PRÉ-REQUISITOS
 
-## AWS
+## 💻 AWS
 - ✅ Conta AWS ativa
 - ✅ Cartão de crédito válido
 - ✅ Acesso ao AWS Console
@@ -83,234 +114,316 @@ sudo apt install nfs-common git
 
 # RHEL/CentOS/Amazon Linux
 sudo yum install nfs-utils git
-🍎 macOS
-bash
+```
+
+## 🍎 macOS
+
+```bash
 # Instalar Xcode Command Line Tools
 xcode-select --install
-NFS client já vem incluído no macOS.
+```
 
-🪟 Windows
-Windows Home/Single Language
-WSL 2:
+> **Nota:** NFS client já vem incluído no macOS.
 
-PowerShell
+## 🪟 Windows
+
+### Windows Home/Single Language
+
+**Opção 1: WSL 2**
+
+```powershell
 # PowerShell como Administrador
 wsl --install
-# Reiniciar computador
+# Reiniciar computador após a instalação
 wsl --install -d Ubuntu
-# Verificar
+# Verificar instalação
 wsl --version
-Git Bash:
+```
+
+**Opção 2: Git Bash**
+
 Download: https://git-scm.com/download/win
 
-Windows Pro/Enterprise
-Git Bash (mesmo link acima)
-Client for NFS (habilitaremos durante o tutorial)
-PARTE 1: CONFIGURAÇÃO AWS
-1.1 Criar Instância EC2
-Passo 1: Acessar Console
-Login no AWS Management Console
-Região: us-east-1 (Virginia) ← Importante para menores custos
-Buscar: EC2
-Passo 2: Lançar Instância
-Clicar em Launch instances
+### Windows Pro/Enterprise
 
-Configurar:
+- **Git Bash** (mesmo link acima)
+- **Client for NFS** (habilitaremos durante o tutorial)
 
-Nome: VM1
-AMI: Amazon Linux 2023 (ou Amazon Linux 2)
-Instance type: t2.micro (Free tier eligible)
-Key pair:
-Se já tem: selecione
-Se não: Create new key pair
-Nome: vm1-eduardo
-Tipo: RSA
-Formato: .pem
-SALVAR: C:\chaves-pem\vm1-eduardo.pem
-Network settings:
-VPC: default
-Auto-assign public IP: Enable
-Security groups:
-Selecionar existing: ☑️ default
-Adicionar grupo com SSH (porta 22) ou criar novo:
-Nome: ssh-access
-Regra: SSH, Port 22, Source: My IP
-Storage: Padrão (8 GB)
-Launch instance
+---
 
-Passo 3: Anotar Informações
+# PARTE 1: CONFIGURAÇÃO AWS
+
+## 1.1 Criar Instância EC2
+
+### Passo 1: Acessar Console
+### Passo 1: Acessar Console
+
+1. Login no **AWS Management Console**
+2. **Região:** us-east-1 (Virginia) ← Importante para menores custos
+3. Buscar: **EC2**
+
+### Passo 2: Lançar Instância
+
+1. Clicar em **Launch instances**
+2. Configurar:
+   - **Nome:** VM1
+   - **AMI:** Amazon Linux 2023 (ou Amazon Linux 2)
+   - **Instance type:** t2.micro (Free tier eligible)
+   - **Key pair:**
+     - Se já tem: selecione
+     - Se não: **Create new key pair**
+       - Nome: `vm1-eduardo`
+       - Tipo: RSA
+       - Formato: .pem
+       - **SALVAR:** `C:\chaves-pem\vm1-eduardo.pem`
+   - **Network settings:**
+     - VPC: default
+     - Auto-assign public IP: Enable
+   - **Security groups:**
+     - Selecionar existing: ☑️ default
+     - Adicionar grupo com SSH (porta 22) ou criar novo:
+       - Nome: ssh-access
+       - Regra: SSH, Port 22, Source: My IP
+   - **Storage:** Padrão (8 GB)
+3. **Launch instance**
+
+### Passo 3: Anotar Informações
+
 Após criada (status: Running):
 
-✅ IP Público: ex: 3.90.123.45
-✅ IP Privado: ex: 172.31.25.100
-1.2 Criar Amazon EFS
-Passo 1: Acessar Console
-Buscar: EFS
-Clicar: Create file system
-Passo 2: Configurar
-Name: efs-share
-VPC: default
-Availability and durability:
-Produção: Regional (multi-AZ, $0.30/GB/mês)
-Teste/Dev: ☑️ One Zone ($0.16/GB/mês) ← Recomendado
-Availability Zone: us-east-1a
-Create
-Passo 3: Aguardar
+✅ **IP Público:** ex: 3.90.123.45  
+✅ **IP Privado:** ex: 172.31.25.100
+
+## 1.2 Criar Amazon EFS
+
+### Passo 1: Acessar Console
+
+1. Buscar: **EFS**
+2. Clicar: **Create file system**
+
+### Passo 2: Configurar
+
+- **Name:** efs-share
+- **VPC:** default
+- **Availability and durability:**
+  - Produção: Regional (multi-AZ, $0.30/GB/mês)
+  - Teste/Dev: ☑️ **One Zone** ($0.16/GB/mês) ← Recomendado
+  - **Availability Zone:** us-east-1a
+- **Create**
+
+### Passo 3: Aguardar
+
 Status: Creating → Available (~1-2 minutos)
 
-Passo 4: Anotar IP
-Clicar em efs-share
-Aba Network
-Copiar IP address (ex: 172.31.13.101)
-1.3 Configurar Security Groups
-Entender o Security Group "default"
-O grupo default tem regra especial:
+### Passo 4: Anotar IP
 
-Inbound Rules:
+1. Clicar em **efs-share**
+2. Aba **Network**
+3. Copiar **IP address** (ex: 172.31.13.101)
+## 1.3 Configurar Security Groups
 
-Type: All traffic
-Protocol: All
-Source: sg-xxxxx (o próprio security group default)
-Significado: Qualquer recurso no grupo default pode se comunicar com outros membros do mesmo grupo em qualquer porta/protocolo.
+### Entender o Security Group "default"
+
+O grupo **default** tem regra especial:
+
+**Inbound Rules:**
+- Type: All traffic
+- Protocol: All  
+- Source: sg-xxxxx (o próprio security group default)
+
+**Significado:** Qualquer recurso no grupo default pode se comunicar com outros membros do mesmo grupo em qualquer porta/protocolo.
 
 Por isso:
+- ✅ EC2 precisa estar no default
+- ✅ EFS já vem no default
+- ✅ Assim EC2 acessa EFS via NFS (porta 2049)
 
-✅ EC2 precisa estar no default
-✅ EFS já vem no default
-✅ Assim EC2 acessa EFS via NFS (porta 2049)
-Verificar EC2
-EC2 → Instances → VM1
-Aba Security
-Verificar se default está listado em Security groups
-Se NÃO estiver:
+### Verificar EC2
 
-Actions → Security → Change security groups
-Caixa de busca: selecionar ☑️ default
-Save
-Verificar EFS
-EFS → efs-share
-Aba Network
-Security groups deve mostrar: default
-Se NÃO for:
+1. **EC2** → **Instances** → **VM1**
+2. Aba **Security**
+3. Verificar se **default** está listado em Security groups
+4. Se **NÃO** estiver:
+   - **Actions** → **Security** → **Change security groups**
+   - Caixa de busca: selecionar ☑️ **default**
+   - **Save**
 
-Clicar em Manage
-Selecionar default em cada mount target
-Save
-1.4 Testar EFS na EC2
-Passo 1: Conectar via SSH
-Linux/Mac:
+### Verificar EFS
 
-bash
+1. **EFS** → **efs-share**
+2. Aba **Network**
+3. Security groups deve mostrar: **default**
+4. Se **NÃO** for:
+   - Clicar em **Manage**
+   - Selecionar **default** em cada mount target
+   - **Save**
+## 1.4 Testar EFS na EC2
+
+### Passo 1: Conectar via SSH
+
+**Linux/Mac:**
+```bash
 cd ~/chaves-pem/  # ou onde salvou a chave
 chmod 400 vm1-eduardo.pem
 ssh -i "vm1-eduardo.pem" ec2-user@<IP-PUBLICO-EC2>
-Windows (PowerShell):
+```
 
-PowerShell
+**Windows (PowerShell):**
+```powershell
 cd C:\chaves-pem\
 ssh -i "vm1-eduardo.pem" ec2-user@<IP-PUBLICO-EC2>
-Exemplo:
+```
 
-bash
+**Exemplo:**
+```bash
 ssh -i "vm1-eduardo.pem" ec2-user@3.90.123.45
-Passo 2: Criar Ponto de Montagem
-bash
+```
+
+### Passo 2: Criar Ponto de Montagem
+
+```bash
 mkdir ~/share-efs
 ls -la ~/ | grep share-efs
-Passo 3: Obter Comando de Montagem
-Console AWS: EFS → efs-share
-Botão Attach (canto superior direito)
-Selecionar: Mount via IP
-Copiar comando (exemplo):
-bash
+```
+
+### Passo 3: Obter Comando de Montagem
+
+1. **Console AWS:** EFS → efs-share
+2. Botão **Attach** (canto superior direito)
+3. Selecionar: **Mount via IP**
+4. Copiar comando (exemplo):
+
+```bash
 sudo mount -t nfs4 -o nfsvers=4.1,rsize=1048576,wsize=1048576,hard,timeo=600,retrans=2,noresvport 172.31.13.101:/ efs
-Passo 4: Ajustar e Montar
-Trocar efs pelo nosso diretório ~/share-efs:
+```
 
-bash
+### Passo 4: Ajustar e Montar
+
+Trocar `efs` pelo nosso diretório `~/share-efs`:
+
+```bash
 sudo mount -t nfs4 -o nfsvers=4.1,rsize=1048576,wsize=1048576,hard,timeo=600,retrans=2,noresvport 172.31.13.101:/ ~/share-efs
-⚠️ Substituir 172.31.13.101 pelo IP do SEU EFS!
+```
 
-Passo 5: Verificar Montagem
-bash
+> ⚠️ **Substituir `172.31.13.101` pelo IP do SEU EFS!**
+
+### Passo 5: Verificar Montagem
+
+```bash
 mount | grep share-efs
-Saída esperada:
+```
 
-Code
+**Saída esperada:**
+```
 172.31.13.101:/ on /home/ec2-user/share-efs type nfs4 (rw,relatime,vers=4.1,...)
-Passo 6: Ajustar Permissões
-bash
+```
+
+### Passo 6: Ajustar Permissões
+
+```bash
 cd ~
 sudo chown ec2-user:ec2-user share-efs/
 ls -l | grep share-efs
-Saída esperada:
+```
 
-Code
+**Saída esperada:**
+```
 drwxr-xr-x 2 ec2-user ec2-user 6144 Mar 6 10:30 share-efs
-Passo 7: Testar Gravação
-bash
+```
+
+### Passo 7: Testar Gravação
+
+```bash
 cd share-efs/
 echo "Teste do EFS - criado pela EC2" > teste.txt
 cat teste.txt
 ls -l
-Criar mais arquivos de teste:
+```
 
-bash
+**Criar mais arquivos de teste:**
+```bash
 echo "Arquivo 1" > arquivo1.txt
 echo "Arquivo 2" > arquivo2.txt
 mkdir subpasta
 echo "Dentro da subpasta" > subpasta/arquivo3.txt
 ls -lR
-✅ EFS funcionando na EC2!
+```
 
-PARTE 2: GERAR CERTIFICADOS
+✅ **EFS funcionando na EC2!**
+
+---
+
+# PARTE 2: GERAR CERTIFICADOS
+
 A VPN usa autenticação por certificados SSL/TLS (mutual authentication).
 
-Precisamos gerar:
+**Precisamos gerar:**
+- ✅ **CA (Certificate Authority)** - valida os certificados
+- ✅ **Certificado do Servidor** - para o VPN endpoint AWS
+- ✅ **Certificado do Cliente** - para sua máquina
 
-✅ CA (Certificate Authority) - valida os certificados
-✅ Certificado do Servidor - para o VPN endpoint AWS
-✅ Certificado do Cliente - para sua máquina
-2.1 Linux
-Passo 1: Clonar OpenVPN Easy-RSA
-bash
+## 2.1 Linux
+
+### Passo 1: Clonar OpenVPN Easy-RSA
+
+```bash
 cd ~/
 mkdir certificados-vpn
 cd certificados-vpn
 
 git clone https://github.com/OpenVPN/easy-rsa.git
 cd easy-rsa/easyrsa3
-Passo 2: Inicializar PKI
-bash
+```
+
+### Passo 2: Inicializar PKI
+
+```bash
 ./easyrsa init-pki
-Saída:
+```
 
-Code
+**Saída esperada:**
+```
 init-pki complete; you may now create a CA or requests.
-Passo 3: Criar CA
-bash
+```
+
+### Passo 3: Criar CA
+
+```bash
 ./easyrsa build-ca nopass
-Pressione Enter para aceitar nome padrão (Easy-RSA CA)
-Saída:
+```
 
-Code
+> Pressione **Enter** para aceitar nome padrão (Easy-RSA CA)
+
+**Saída esperada:**  
+```
 CA creation complete and you may now import and sign cert requests.
-Passo 4: Gerar Certificado do Servidor
-bash
+```
+
+### Passo 4: Gerar Certificado do Servidor
+
+```bash
 ./easyrsa build-server-full server nopass
-Saída:
+```
 
-Code
+**Saída esperada:**
+```
 Certificate created at: pki/issued/server.crt
-Passo 5: Gerar Certificado do Cliente
-bash
-./easyrsa build-client-full client1.domain.tld nopass
-Saída:
+```
 
-Code
+### Passo 5: Gerar Certificado do Cliente
+
+```bash
+./easyrsa build-client-full client1.domain.tld nopass
+```
+
+**Saída esperada:**
+```
 Certificate created at: pki/issued/client1.domain.tld.crt
-Passo 6: Organizar Certificados
-bash
+```
+
+### Passo 6: Organizar Certificados
+
+```bash
 mkdir ~/certificados-vpn/client1
 cp pki/ca.crt ~/certificados-vpn/client1/
 cp pki/issued/server.crt ~/certificados-vpn/client1/
@@ -320,21 +433,26 @@ cp pki/private/client1.domain.tld.key ~/certificados-vpn/client1/
 
 cd ~/certificados-vpn/client1
 ls -l
-Arquivos criados:
+```
 
-Code
+**Arquivos criados:**
+```
 ca.crt                      # Certificado da CA
 server.crt                  # Certificado do servidor
 server.key                  # Chave privada do servidor
 client1.domain.tld.crt      # Certificado do cliente
 client1.domain.tld.key      # Chave privada do cliente
-✅ Certificados gerados no Linux!
+```
 
-2.2 macOS
-Passos Idênticos ao Linux
+✅ **Certificados gerados no Linux!**
+
+## 2.2 macOS
+
+### Passos Idênticos ao Linux
+
 macOS usa os mesmos comandos Unix:
 
-bash
+```bash
 cd ~/
 mkdir certificados-vpn
 cd certificados-vpn
@@ -356,18 +474,25 @@ cp pki/private/client1.domain.tld.key ~/certificados-vpn/client1/
 
 cd ~/certificados-vpn/client1
 ls -l
-✅ Certificados gerados no macOS!
+```
 
-2.3 Windows
-Opção A: Git Bash (Recomendado)
-Passo 1: Instalar Git Bash
-Download: https://git-scm.com/download/win
+✅ **Certificados gerados no macOS!**
 
-Passo 2: Abrir Git Bash
-Menu Iniciar → Git Bash
+## 2.3 Windows
 
-Passo 3: Gerar Certificados
-bash
+### Opção A: Git Bash (Recomendado)
+
+#### Passo 1: Instalar Git Bash
+
+**Download:** https://git-scm.com/download/win
+
+#### Passo 2: Abrir Git Bash
+
+**Menu Iniciar** → **Git Bash**
+
+#### Passo 3: Gerar Certificados
+
+```bash
 cd /c/
 mkdir certificados-vpn
 cd certificados-vpn
@@ -391,12 +516,15 @@ cp pki/private/client1.domain.tld.key /c/certificados-vpn/client1/
 
 cd /c/certificados-vpn/client1
 ls -l
-Arquivos em: C:\certificados-vpn\client1\
+```
 
-✅ Certificados gerados no Windows via Git Bash!
+**Arquivos em:** `C:\certificados-vpn\client1\`
 
-Opção B: WSL (Alternativo)
-bash
+✅ **Certificados gerados no Windows via Git Bash!**
+
+### Opção B: WSL (Alternativo)
+
+```bash
 # Abrir WSL
 wsl
 
@@ -425,293 +553,358 @@ cp -r ~/client1 /mnt/c/certificados-vpn/
 
 # Verificar no Windows Explorer
 explorer.exe /mnt/c/certificados-vpn/
-Arquivos em: C:\certificados-vpn\client1\
+```
 
-✅ Certificados gerados via WSL!
+**Arquivos em:** `C:\certificados-vpn\client1\`
 
-PARTE 3: CONFIGURAR VPN AWS
-3.1 Importar Certificados no Certificate Manager
-Importar Certificado do SERVIDOR
-Passo 1: Acessar Certificate Manager
-Console AWS → Buscar: Certificate Manager
-Clicar: Import a certificate
-Passo 2: Obter Conteúdo dos Certificados
-Linux/Mac:
+✅ **Certificados gerados via WSL!**
 
-bash
+---
+
+# PARTE 3: CONFIGURAR VPN AWS
+
+## 3.1 Importar Certificados no Certificate Manager
+
+### Importar Certificado do SERVIDOR
+
+#### Passo 1: Acessar Certificate Manager
+
+1. **Console AWS** → Buscar: **Certificate Manager**
+2. Clicar: **Import a certificate**
+
+#### Passo 2: Obter Conteúdo dos Certificados
+
+**Linux/Mac:**
+```bash
 cd ~/certificados-vpn/client1
 
 cat server.crt
 cat server.key
 cat ca.crt
-Windows (Git Bash):
+```
 
-bash
+**Windows (Git Bash):**
+```bash
 cd /c/certificados-vpn/client1
 
 cat server.crt
 cat server.key
 cat ca.crt
-Windows (PowerShell):
+```
 
-PowerShell
+**Windows (PowerShell):**
+```powershell
 cd C:\certificados-vpn\client1
 
 type server.crt
 type server.key
 type ca.crt
-Passo 3: Preencher Formulário
-Certificate body:
+```
 
-Code
+#### Passo 3: Preencher Formulário
+
+**Certificate body:**
+```
 -----BEGIN CERTIFICATE-----
 [Copiar TODO o conteúdo de server.crt]
 -----END CERTIFICATE-----
-Certificate private key:
+```
 
-Code
+**Certificate private key:**
+```
 -----BEGIN PRIVATE KEY-----
 [Copiar TODO o conteúdo de server.key]
 -----END PRIVATE KEY-----
-Certificate chain:
+```
 
-Code
+**Certificate chain:**
+```
 -----BEGIN CERTIFICATE-----
 [Copiar TODO o conteúdo de ca.crt]
 -----END CERTIFICATE-----
-⚠️ Copiar desde BEGIN até END, incluindo as linhas de cabeçalho!
+```
 
-Passo 4: Importar
-Next
-Tags (opcional) → Next
-Review and import
-Import
-✅ Certificado do servidor importado!
+> ⚠️ **Copiar desde BEGIN até END, incluindo as linhas de cabeçalho!**
 
-Importar Certificado do CLIENTE
-Passo 1: Importar Novo
-Certificate Manager → Import a certificate
-Passo 2: Obter Conteúdo
-Linux/Mac:
+#### Passo 4: Importar
 
-bash
+1. **Next**
+2. **Tags** (opcional) → **Next**
+3. **Review and import**
+4. **Import**
+
+✅ **Certificado do servidor importado!**
+
+### Importar Certificado do CLIENTE
+
+#### Passo 1: Importar Novo
+
+**Certificate Manager** → **Import a certificate**
+
+#### Passo 2: Obter Conteúdo
+
+**Linux/Mac:**
+```bash
 cd ~/certificados-vpn/client1
 
 cat client1.domain.tld.crt
 cat client1.domain.tld.key
 cat ca.crt
-Windows (Git Bash):
+```
 
-bash
+**Windows (Git Bash):**
+```bash
 cd /c/certificados-vpn/client1
 
 cat client1.domain.tld.crt
 cat client1.domain.tld.key
 cat ca.crt
-Windows (PowerShell):
+```
 
-PowerShell
+**Windows (PowerShell):**
+```powershell
 cd C:\certificados-vpn\client1
 
 type client1.domain.tld.crt
 type client1.domain.tld.key
 type ca.crt
-Passo 3: Preencher
-Certificate body:
+```
 
-Code
+#### Passo 3: Preencher
+
+**Certificate body:**
+```
 -----BEGIN CERTIFICATE-----
 [Conteúdo de client1.domain.tld.crt]
 -----END CERTIFICATE-----
-Certificate private key:
+```
 
-Code
+**Certificate private key:**
+```
 -----BEGIN PRIVATE KEY-----
 [Conteúdo de client1.domain.tld.key]
 -----END PRIVATE KEY-----
-Certificate chain:
+```
 
-Code
+**Certificate chain:**
+```
 -----BEGIN CERTIFICATE-----
 [Conteúdo de ca.crt - MESMO do servidor]
 -----END CERTIFICATE-----
-Passo 4: Importar
-Next → Review and import → Import
-✅ Ambos certificados importados!
+```
 
-Você deve ver na lista:
+#### Passo 4: Importar
 
-✅ server
-✅ client1.domain.tld
-3.2 Criar Client VPN Endpoint
-Passo 1: Acessar VPC
-Buscar: VPC
-Menu lateral: Client VPN endpoints
-Clicar: Create Client VPN endpoint
-Passo 2: Configurar
-Name tag:
+**Next** → **Review and import** → **Import**
 
-Code
+✅ **Ambos certificados importados!**
+
+**Você deve ver na lista:**
+- ✅ server
+- ✅ client1.domain.tld
+
+## 3.2 Criar Client VPN Endpoint
+
+### Passo 1: Acessar VPC
+
+1. Buscar: **VPC**
+2. Menu lateral: **Client VPN endpoints**
+3. Clicar: **Create Client VPN endpoint**
+
+### Passo 2: Configurar
+
+**Name tag:**
+```
 vpn-client1
-Description:
+```
 
-Code
+**Description:**
+```
 VPN para acesso ao EFS
-Client IPv4 CIDR:
+```
 
-Code
+**Client IPv4 CIDR:**
+```
 10.200.0.0/22
-Explicação:
+```
 
-Range de IPs distribuídos aos clientes
-/22 = ~1000 IPs (10.200.0.1 até 10.200.3.254)
-Não conflita com VPC (172.31.0.0/16)
-Authentication information:
+> **Explicação:**
+> - Range de IPs distribuídos aos clientes
+> - /22 = ~1000 IPs (10.200.0.1 até 10.200.3.254)
+> - Não conflita com VPC (172.31.0.0/16)
 
-Marcar: ☑️ Use mutual authentication
+**Authentication information:**
+- Marcar: ☑️ **Use mutual authentication**
+- **Server certificate ARN:**
+  - Clicar no ícone de refresh ⟳
+  - Selecionar: **server**
+- **Client certificate ARN:**
+  - Clicar no ícone de refresh ⟳
+  - Selecionar: **client1.domain.tld**
 
-Server certificate ARN:
+**Connection Logging:**
+- Desmarcar (opcional - para simplicidade)
 
-Clicar no ícone de refresh ⟳
-Selecionar: server
-Client certificate ARN:
+**DNS Information:**
+- Manter padrão
 
-Clicar no ícone de refresh ⟳
-Selecionar: client1.domain.tld
-Connection Logging:
+**Transport Protocol:**
+- UDP (padrão)
 
-Desmarcar (opcional - para simplicidade)
-DNS Information:
+**Port:**
+- 443 (padrão)
 
-Manter padrão
-Transport Protocol:
+**Split-tunnel:** ← **MUITO IMPORTANTE!**
+- Marcar: ☑️ **Enable split-tunnel**
 
-UDP (padrão)
-Port:
+> **Por quê?**
+> - ✅ **Com split-tunnel:** Apenas IPs da VPC (172.31.0.0/16) usam VPN
+> - ❌ **Sem split-tunnel:** TODO tráfego (incluindo web) passa pela VPN
+> - **Resultado:** Navegação rápida, menor latência
 
-443 (padrão)
-Split-tunnel: ← MUITO IMPORTANTE!
+**VPC ID:**
+- Selecionar: **default VPC**
 
-Marcar: ☑️ Enable split-tunnel
+**Security Group IDs:**
+- Selecionar: **default**
 
-Por quê?
+**VPN port:**
+- 443 (padrão)
 
-✅ Com split-tunnel: Apenas IPs da VPC (172.31.0.0/16) usam VPN
-❌ Sem split-tunnel: TODO tráfego (incluindo web) passa pela VPN
-Resultado: Navegação rápida, menor latência
-VPC ID:
+### Passo 3: Criar
 
-Selecionar: default VPC
-Security Group IDs:
+1. **Create Client VPN endpoint**
+2. Aguardar status: **Pending-associate** (~2-3 min)
 
-Selecionar: default
-VPN port:
+## 3.3 Associar Subnets
 
-443 (padrão)
-Passo 3: Criar
-Create Client VPN endpoint
-Aguardar status: Pending-associate (~2-3 min)
-3.3 Associar Subnets
-Passo 1: Associar Rede
-Selecionar endpoint vpn-client1
-Aba: Target network associations
-Clicar: Associate target network
-Passo 2: Configurar
-VPC: default
-Choose a subnet:
-Selecionar: us-east-1a (mesma zona do EFS)
-Associate target network
-Passo 3: Aguardar
-Status: Associating → Associated (~3-5 min)
-Status do endpoint: Pending-associate → Available
-⏳ Este é o passo mais demorado. Aguarde pacientemente!
+### Passo 1: Associar Rede
 
-3.4 Autorizar Acesso
-Passo 1: Criar Regra de Autorização
-Ainda no endpoint vpn-client1
-Aba: Authorization rules
-Clicar: Authorize Ingress
-Passo 2: Configurar
-Destination network to enable:
+1. Selecionar endpoint **vpn-client1**
+2. Aba: **Target network associations**
+3. Clicar: **Associate target network**
 
-Code
+### Passo 2: Configurar
+
+- **VPC:** default
+- **Choose a subnet:**
+  - Selecionar: **us-east-1a** (mesma zona do EFS)
+- **Associate target network**
+
+### Passo 3: Aguardar
+
+- Status: Associating → **Associated** (~3-5 min)
+- Status do endpoint: Pending-associate → **Available**
+
+> ⏳ **Este é o passo mais demorado. Aguarde pacientemente!**
+
+## 3.4 Autorizar Acesso
+
+### Passo 1: Criar Regra de Autorização
+
+1. Ainda no endpoint **vpn-client1**
+2. Aba: **Authorization rules**
+3. Clicar: **Authorize Ingress**
+
+### Passo 2: Configurar
+
+**Destination network to enable:**
+```
 0.0.0.0/0
-Significado:
+```
 
-Permite conexão de qualquer IP de origem
-Segurança: Autenticação por CERTIFICADO
-Apenas quem tem certificado client1 conecta
-Útil para trabalho remoto (IP dinâmico)
-Grant access to:
+> **Significado:**
+> - Permite conexão de qualquer IP de origem
+> - **Segurança:** Autenticação por CERTIFICADO
+> - Apenas quem tem certificado client1 conecta
+> - Útil para trabalho remoto (IP dinâmico)
 
-Allow access to all users
-Passo 3: Criar
-Add authorization rule
-✅ VPN Endpoint configurado e pronto!
+**Grant access to:**
+- **Allow access to all users**
 
-Status final esperado:
+### Passo 3: Criar
 
-Endpoint: Available ✅
-Association: Associated ✅
-Authorization: Regra criada ✅
-3.5 Baixar Configuração do Cliente
-Passo 1: Download
-VPC → Client VPN endpoints
-Selecionar: vpn-client1
-Clicar: Download client configuration
-Arquivo baixado: downloaded-client-config.ovpn
-Passo 2: Mover para Pasta de Certificados
-Linux/Mac:
+1. **Add authorization rule**
 
-bash
+✅ **VPN Endpoint configurado e pronto!**
+
+
+**Status final esperado:**
+- Endpoint: **Available** ✅
+- Association: **Associated** ✅  
+- Authorization: **Regra criada** ✅
+
+## 3.5 Baixar Configuração do Cliente
+
+### Passo 1: Download
+
+1. **VPC** → **Client VPN endpoints**
+2. Selecionar: **vpn-client1**
+3. Clicar: **Download client configuration**
+4. Arquivo baixado: `downloaded-client-config.ovpn`
+
+### Passo 2: Mover para Pasta de Certificados
+
+**Linux/Mac:**
+```bash
 mv ~/Downloads/downloaded-client-config.ovpn ~/certificados-vpn/client1/
 cd ~/certificados-vpn/client1/
 mv downloaded-client-config.ovpn client1.ovpn
-Windows (PowerShell):
+```
 
-PowerShell
+**Windows (PowerShell):**
+```powershell
 Move-Item "$env:USERPROFILE\Downloads\downloaded-client-config.ovpn" "C:\certificados-vpn\client1\"
 cd C:\certificados-vpn\client1\
 Rename-Item "downloaded-client-config.ovpn" "client1.ovpn"
-Windows (Git Bash):
+```
 
-bash
+**Windows (Git Bash):**
+```bash
 mv /c/Users/$USER/Downloads/downloaded-client-config.ovpn /c/certificados-vpn/client1/
 cd /c/certificados-vpn/client1/
 mv downloaded-client-config.ovpn client1.ovpn
-3.6 Editar Arquivo de Configuração
-Passo 1: Abrir Arquivo
-Linux/Mac:
+```
 
-bash
+## 3.6 Editar Arquivo de Configuração
+
+### Passo 1: Abrir Arquivo
+
+**Linux/Mac:**
+```bash
 cd ~/certificados-vpn/client1/
 nano client1.ovpn
 # ou
 vi client1.ovpn
-Windows:
+```
 
-Notepad++, VS Code, ou Bloco de Notas
-Passo 2: Editar Linha "remote"
-Encontrar:
+**Windows:** Notepad++, VS Code, ou Bloco de Notas
 
-Code
+### Passo 2: Editar Linha "remote"
+
+**Encontrar:**
+```
 remote cvpn-endpoint-xxxxxxxxxx.prod.clientvpn.us-east-1.amazonaws.com 443
-Adicionar hostname ANTES do domínio:
+```
 
-Code
+**Adicionar hostname ANTES do domínio:**
+```
 remote maquina1.cvpn-endpoint-xxxxxxxxxx.prod.clientvpn.us-east-1.amazonaws.com 443
-Use qualquer nome: hal, laptop, home, etc.
+```
 
-Passo 3: Adicionar Certificados
-Encontrar no arquivo:
+> Use qualquer nome: `hal`, `laptop`, `home`, etc.
 
-Code
+### Passo 3: Adicionar Certificados
+
+**Encontrar no arquivo:**
+```
 </ca>
 
 reneg-sec 0
-APÓS </ca>, adicionar:
+```
 
-Code
+**APÓS `</ca>`, adicionar:**
+```
 </ca>
 
 <cert>
@@ -727,34 +920,47 @@ Code
 </key>
 
 reneg-sec 0
-Passo 4: Obter Conteúdo
-Linux/Mac:
+```
 
-bash
+### Passo 4: Obter Conteúdo
+
+**Linux/Mac:**
+```bash
 cat client1.domain.tld.crt
 cat client1.domain.tld.key
-Windows (Git Bash):
+```
 
-bash
+**Windows (Git Bash):**
+```bash
 cat client1.domain.tld.crt
 cat client1.domain.tld.key
-Windows (PowerShell):
+```
 
-PowerShell
+**Windows (PowerShell):**
+```powershell
 type client1.domain.tld.crt
 type client1.domain.tld.key
-Copiar TODO o conteúdo (incluindo BEGIN e END) e colar.
+```
 
-Passo 5: Salvar
-nano: Ctrl+O, Enter, Ctrl+X
-vi: Esc, :wq, Enter
-Windows: Salvar arquivo
-✅ Arquivo client1.ovpn pronto para uso!
+Copiar **TODO** o conteúdo (incluindo BEGIN e END) e colar.
 
-PARTE 4: CLIENTE LINUX
-4.1 Instalar OpenVPN Connect
-Ubuntu/Debian:
-bash
+### Passo 5: Salvar
+
+- **nano:** Ctrl+O, Enter, Ctrl+X
+- **vi:** Esc, :wq, Enter  
+- **Windows:** Salvar arquivo
+
+✅ **Arquivo `client1.ovpn` pronto para uso!**
+
+---
+
+# PARTE 4: CLIENTE LINUX
+
+## 4.1 Instalar OpenVPN Connect
+
+### Ubuntu/Debian:
+
+```bash
 sudo apt update
 sudo apt install apt-transport-https wget
 
@@ -773,15 +979,23 @@ sudo wget -O /etc/apt/sources.list.d/openvpn3.list \
 # Instalar
 sudo apt update
 sudo apt install openvpn3
-Fedora/RHEL:
-bash
+```
+
+### Fedora/RHEL:
+
+```bash
 sudo dnf install openvpn
-Download GUI (Opcional):
+```
+
+### Download GUI (Opcional):
+
 https://openvpn.net/client/client-connect-vpn-for-linux/
 
-4.2 Importar Perfil VPN
-Via Linha de Comando:
-bash
+## 4.2 Importar Perfil VPN
+
+### Via Linha de Comando:
+
+```bash
 cd ~/certificados-vpn/client1/
 
 # Importar perfil
@@ -789,25 +1003,36 @@ openvpn3 config-import --config client1.ovpn --name "AWS-VPC"
 
 # Listar perfis
 openvpn3 configs-list
-Via GUI:
-Abrir OpenVPN Connect
-Clicar em + (adicionar perfil)
-File → client1.ovpn
-Nome: AWS-VPC
-Add
-4.3 Conectar à VPN
-Via Linha de Comando:
-bash
+```
+
+### Via GUI:
+
+1. Abrir **OpenVPN Connect**
+2. Clicar em **+** (adicionar perfil)
+3. **File** → `client1.ovpn`
+4. Nome: **AWS-VPC**
+5. **Add**
+
+## 4.3 Conectar à VPN
+
+### Via Linha de Comando:
+
+```bash
 # Conectar
 openvpn3 session-start --config AWS-VPC
 
 # Verificar
 openvpn3 sessions-list
-Via GUI:
-Clicar no botão de conexão ao lado de AWS-VPC
-Aguardar: Connected ✅
-4.4 Verificar Conexão
-bash
+```
+
+### Via GUI:
+
+1. Clicar no botão de conexão ao lado de **AWS-VPC**
+2. Aguardar: **Connected** ✅
+
+## 4.4 Verificar Conexão
+
+```bash
 # Ver interfaces de rede
 ip addr show
 
@@ -821,70 +1046,108 @@ ip addr show
 # Testar ping para EC2
 ping 172.31.x.x
 # Substituir pelo IP privado da sua EC2
-Se o ping funcionar: ✅ VPN conectada com sucesso!
+```
 
-4.5 Instalar Cliente NFS (se não tiver)
-bash
+**Se o ping funcionar:** ✅ **VPN conectada com sucesso!**
+
+## 4.5 Instalar Cliente NFS (se não tiver)
+
+```bash
 # Ubuntu/Debian
 sudo apt install nfs-common
 
 # RHEL/Fedora/CentOS
 sudo dnf install nfs-utils
-4.6 Montar EFS Localmente
-Passo 1: Criar Ponto de Montagem
-bash
-mkdir ~/efs-local
-Passo 2: Montar EFS
-bash
-sudo mount -t nfs4 -o nfsvers=4.1,rsize=1048576,wsize=1048576,hard,timeo=600,retrans=2,noresvport 172.31.13.101:/ ~/efs-local
-⚠️ Substituir 172.31.13.101 pelo IP do SEU EFS!
+```
 
-Passo 3: Ajustar Permissões
-bash
+## 4.6 Montar EFS Localmente
+
+### Passo 1: Criar Ponto de Montagem
+
+```bash
+mkdir ~/efs-local
+```
+
+### Passo 2: Montar EFS
+
+```bash
+sudo mount -t nfs4 -o nfsvers=4.1,rsize=1048576,wsize=1048576,hard,timeo=600,retrans=2,noresvport 172.31.13.101:/ ~/efs-local
+```
+
+> ⚠️ **Substituir `172.31.13.101` pelo IP do SEU EFS!**
+
+### Passo 3: Ajustar Permissões
+
+```bash
 sudo chown $USER:$USER ~/efs-local
-Passo 4: Verificar
-bash
+```
+
+### Passo 4: Verificar
+
+```bash
 cd ~/efs-local
 ls -l
 cat teste.txt
-Deve aparecer o arquivo criado pela EC2! ✅
+```
 
-Passo 5: Testar Gravação
-bash
+**Deve aparecer o arquivo criado pela EC2!** ✅
+
+### Passo 5: Testar Gravação
+
+```bash
 echo "Criado localmente no Linux" > local-linux.txt
 ls -l
-✅ EFS montado e funcionando no Linux!
+```
 
-4.7 Desconectar VPN
-Via Linha de Comando:
-bash
+✅ **EFS montado e funcionando no Linux!**
+
+## 4.7 Desconectar VPN
+
+### Via Linha de Comando:
+```bash
 openvpn3 session-manage --disconnect --config AWS-VPC
-Via GUI:
-Clicar em Disconnect
-4.8 Desmontar EFS
-bash
-sudo umount ~/efs-local
-✅ Cliente Linux configurado com sucesso!
+```
 
-PARTE 5: CLIENTE MACOS
-5.1 Instalar OpenVPN Connect
-Download:
+### Via GUI:
+Clicar em **Disconnect**
+
+## 4.8 Desmontar EFS
+
+```bash
+sudo umount ~/efs-local
+```
+
+✅ **Cliente Linux configurado com sucesso!**
+
+---
+
+# PARTE 5: CLIENTE MACOS
+
+## 5.1 Instalar OpenVPN Connect
+
+### Download:
 https://openvpn.net/client/client-connect-vpn-for-mac-os/
 
-Baixar arquivo .dmg
-Abrir e arrastar para Applications
-Abrir OpenVPN Connect das Applications
-5.2 Importar Perfil VPN
-Abrir OpenVPN Connect
-Clicar em + (File)
-Navegar até: ~/certificados-vpn/client1/client1.ovpn
-Nome: AWS-VPC
-Add
-5.3 Conectar à VPN
-Clicar no botão de conexão
-Aguardar: Connected ✅
-5.4 Verificar Conexão
-bash
+1. Baixar arquivo `.dmg`
+2. Abrir e arrastar para **Applications**
+3. Abrir **OpenVPN Connect** das Applications
+
+## 5.2 Importar Perfil VPN
+
+1. Abrir **OpenVPN Connect**
+2. Clicar em **+** (File)
+3. Navegar até: `~/certificados-vpn/client1/client1.ovpn`
+4. Nome: **AWS-VPC**
+5. **Add**
+
+## 5.3 Conectar à VPN
+
+1. Clicar no botão de conexão
+2. Aguardar: **Connected** ✅
+
+## 5.4 Verificar Conexão
+
+```bash
 # Ver interfaces
 ifconfig
 
@@ -898,59 +1161,87 @@ ifconfig
 # Testar ping
 ping 172.31.x.x
 # Substituir pelo IP privado da sua EC2
-✅ VPN conectada!
+```
 
-5.5 Montar EFS Localmente
-Passo 1: Criar Ponto de Montagem
-bash
+✅ **VPN conectada!**
+
+## 5.5 Montar EFS Localmente
+
+### Passo 1: Criar Ponto de Montagem
+
+```bash
 mkdir ~/efs-local
-Passo 2: Montar
-bash
+```
+
+### Passo 2: Montar
+
+```bash
 sudo mount -t nfs -o nfsvers=4,rsize=1048576,wsize=1048576,hard,timeo=600,retrans=2,noresvport 172.31.13.101:/ ~/efs-local
-⚠️ Substituir IP pelo do seu EFS!
+```
 
-⚠️ Nota: No macOS usa -t nfs (não nfs4)
+> ⚠️ **Substituir IP pelo do seu EFS!**
+>
+> ⚠️ **Nota:** No macOS usa `-t nfs` (não nfs4)
 
-Passo 3: Ajustar Permissões
-bash
+### Passo 3: Ajustar Permissões
+
+```bash
 sudo chown $USER:staff ~/efs-local
-Passo 4: Verificar
-bash
+```
+
+### Passo 4: Verificar
+
+```bash
 cd ~/efs-local
 ls -l
 cat teste.txt
-Deve ver arquivos da EC2! ✅
+```
 
-Passo 5: Testar Gravação
-bash
+**Deve ver arquivos da EC2!** ✅
+
+### Passo 5: Testar Gravação
+
+```bash
 echo "Criado localmente no macOS" > local-mac.txt
 ls -l
-✅ EFS montado e funcionando no macOS!
+```
 
-5.6 Desconectar VPN
-OpenVPN Connect → Disconnect
-5.7 Desmontar EFS
-bash
+✅ **EFS montado e funcionando no macOS!**
+
+## 5.6 Desconectar VPN
+
+**OpenVPN Connect** → **Disconnect**
+
+## 5.7 Desmontar EFS
+
+```bash
 sudo umount ~/efs-local
-✅ Cliente macOS configurado com sucesso!
+```
 
-PARTE 6: CLIENTE WINDOWS
-6.1 Windows Home/Single Language (WSL)
-Por que WSL?
-❌ Client for NFS não existe no Windows Home/Single Language
-✅ WSL permite usar NFS nativo do Linux
-✅ Acesso direto ao EFS (não passa pela EC2)
-✅ Acessível via Windows Explorer
+✅ **Cliente macOS configurado com sucesso!**
 
-6.1.1 Verificar/Instalar WSL
-PowerShell:
+---
 
-PowerShell
+# PARTE 6: CLIENTE WINDOWS
+
+## 6.1 Windows Home/Single Language (WSL)
+
+### Por que WSL?
+
+- ❌ **Client for NFS** não existe no Windows Home/Single Language
+- ✅ **WSL** permite usar NFS nativo do Linux
+- ✅ **Acesso direto** ao EFS (não passa pela EC2)
+- ✅ **Acessível** via Windows Explorer
+
+### 6.1.1 Verificar/Instalar WSL
+
+```powershell
 # Verificar versão
 wsl --version
-Se não estiver instalado:
+```
 
-PowerShell
+**Se não estiver instalado:**
+```powershell
 # PowerShell como Administrador
 wsl --install
 
@@ -960,19 +1251,27 @@ wsl --install
 wsl --install -d Ubuntu
 
 # Configurar usuário e senha no Ubuntu
-6.1.2 Instalar OpenVPN Connect (Windows)
-Download: https://openvpn.net/client/client-connect-vpn-for-windows/
-Instalar o executável
-Abrir OpenVPN Connect
-6.1.3 Importar Perfil VPN (Windows)
-OpenVPN Connect → + (File)
-Navegar: C:\certificados-vpn\client1\client1.ovpn
-Nome: AWS-VPC
-Import
-6.1.4 Conectar VPN (Windows)
-Clicar em Connect
-Aguardar: Connected ✅
-6.1.5 Verificar Conexão
+```
+
+### 6.1.2 Instalar OpenVPN Connect (Windows)
+
+1. **Download:** https://openvpn.net/client/client-connect-vpn-for-windows/
+2. **Instalar** o executável
+3. **Abrir** OpenVPN Connect
+
+### 6.1.3 Importar Perfil VPN (Windows)
+
+1. **OpenVPN Connect** → **+** (File)
+2. **Navegar:** `C:\certificados-vpn\client1\client1.ovpn`
+3. **Nome:** AWS-VPC
+4. **Import**
+
+### 6.1.4 Conectar VPN (Windows)
+
+1. Clicar em **Connect**
+2. Aguardar: **Connected** ✅
+
+### 6.1.5 Verificar Conexão
 PowerShell:
 
 PowerShell
